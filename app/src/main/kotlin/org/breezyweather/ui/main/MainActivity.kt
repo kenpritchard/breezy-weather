@@ -245,7 +245,9 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
             setManagementFragmentVisibility(false)
         }
 
-        consumeIntentAction(intent)
+        if (isLaunch) {
+            consumeIntentAction(intent)
+        }
 
         EventBus.instance
             .with(Location::class.java)
@@ -262,7 +264,8 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        consumeIntentAction(getIntent())
+        setIntent(intent)
+        consumeIntentAction(intent)
     }
 
     override fun onActivityReenter(resultCode: Int, data: Intent) {
@@ -741,12 +744,16 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
         get() = viewModel.currentLocation.value?.daylight ?: true
 
     private fun consumeIntentAction(intent: Intent) {
+        // If it was relaunched don't re-run it.
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         val action = intent.action
         if (action.isNullOrEmpty()) return
         val formattedId = intent.getStringExtra(KEY_MAIN_ACTIVITY_LOCATION_FORMATTED_ID)
         when (action) {
             ACTION_SHOW_ALERTS -> {
                 val alertId = intent.getStringExtra(KEY_MAIN_ACTIVITY_ALERT_ID)
+                intent.action = null
+                intent.removeExtra(KEY_MAIN_ACTIVITY_ALERT_ID)
                 if (!alertId.isNullOrEmpty()) {
                     IntentHelper.startAlertActivity(this, formattedId, alertId)
                 } else {
@@ -755,13 +762,18 @@ class MainActivity : BreezyActivity(), HomeFragment.Callback, ManagementFragment
             }
             ACTION_SHOW_DAILY_FORECAST -> {
                 val index = intent.getIntExtra(KEY_DAILY_INDEX, 0)
+                intent.action = null
+                intent.removeExtra(KEY_DAILY_INDEX)
                 IntentHelper.startDailyWeatherActivity(this, formattedId, index)
             }
             ACTION_MANAGEMENT -> {
+                intent.action = null
                 setManagementFragmentVisibility(true)
             }
             ACTION_VIEW -> {
                 val uri = intent.data
+                intent.action = null
+                intent.data = null
                 if (uri?.scheme.equals("geo", ignoreCase = true) && !uri?.schemeSpecificPart.isNullOrEmpty()) {
                     if (BreezyWeather.instance.debugMode) {
                         LogHelper.log(msg = "Geo URI found")
